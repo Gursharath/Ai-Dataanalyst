@@ -1,63 +1,214 @@
-import Image from "next/image";
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { preloadedDatasets, Dataset } from "@/data/sample-datasets";
+import Sidebar from "@/components/sidebar";
+import Dashboard from "@/components/dashboard";
+import DataTable from "@/components/data-table";
+import AIChat from "@/components/ai-chat";
+import Forecasting from "@/components/forecasting";
+import AnomalyDetection from "@/components/anomaly-detection";
+import DataCleaner from "@/components/data-cleaner";
+import ReportGenerator from "@/components/report-generator";
+import WorkspaceSettings from "@/components/settings";
+import DatasetManager from "@/components/dataset-manager";
+import InsightsFeed from "@/components/insights-feed";
+import LandingPage from "@/components/landing-page";
+import DataProfiler from "@/components/data-profiler"; // HMR refresh
+import { Database, HelpCircle, HardDrive } from "lucide-react";
 
 export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+  const [showLanding, setShowLanding] = useState(true);
+  const [activeTab, setActiveTab] = useState("dashboard");
+  const [allDatasets, setAllDatasets] = useState<Dataset[]>(preloadedDatasets);
+  const [activeDataset, setActiveDataset] = useState<Dataset>(preloadedDatasets[0]);
+
+  // Settings Credentials State
+  const [groqKey, setGroqKey] = useState("");
+  const [groqModel, setGroqModel] = useState("llama-3.3-70b-versatile");
+  const [supabaseUrl, setSupabaseUrl] = useState("");
+  const [supabaseKey, setSupabaseKey] = useState("");
+  const [prefilledQuestion, setPrefilledQuestion] = useState("");
+  const [serverHasGroqKey, setServerHasGroqKey] = useState(false);
+
+  const handleAskAI = (question: string) => {
+    setPrefilledQuestion(question);
+    setActiveTab("chat");
+  };
+
+  // Load saved credentials on client mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setGroqKey(localStorage.getItem("vantage_groq_key") || "");
+      setGroqModel(localStorage.getItem("vantage_groq_model") || "llama-3.3-70b-versatile");
+      setSupabaseUrl(localStorage.getItem("vantage_supabase_url") || "");
+      setSupabaseKey(localStorage.getItem("vantage_supabase_key") || "");
+
+      // Check if server has a Groq key configured in environment variables
+      fetch("/api/groq")
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.hasGroqKey) {
+            setServerHasGroqKey(true);
+          }
+        })
+        .catch((err) => console.error("Failed to check server Groq configuration:", err));
+    }
+  }, []);
+
+  // Handler to switch active dataset
+  const handleSelectDataset = (dataset: Dataset) => {
+    setActiveDataset(dataset);
+  };
+
+  // Handler for custom CSV upload
+  const handleUploadDataset = (newDataset: Dataset) => {
+    setAllDatasets((prev) => [newDataset, ...prev]);
+    setActiveDataset(newDataset);
+  };
+
+  // Handler to update active dataset (e.g. after cleaning)
+  const handleUpdateDataset = (updatedDataset: Dataset) => {
+    setAllDatasets((prev) => 
+      prev.map((ds) => (ds.id === updatedDataset.id ? updatedDataset : ds))
+    );
+    setActiveDataset(updatedDataset);
+  };
+
+  // Switch content panel based on state
+  const renderContent = () => {
+    switch (activeTab) {
+      case "dashboard":
+        return <Dashboard activeDataset={activeDataset} />;
+      case "insights":
+        return <InsightsFeed activeDataset={activeDataset} onAskAI={handleAskAI} />;
+      case "profiler":
+        return <DataProfiler activeDataset={activeDataset} />;
+      case "datatable":
+        return <DataTable activeDataset={activeDataset} />;
+      case "chat":
+        return (
+          <AIChat 
+            activeDataset={activeDataset} 
+            groqKey={groqKey} 
+            groqModel={groqModel} 
+            serverHasGroqKey={serverHasGroqKey}
+            prefilledQuestion={prefilledQuestion}
+            clearPrefilledQuestion={() => setPrefilledQuestion("")}
+          />
+        );
+      case "forecasting":
+        return <Forecasting activeDataset={activeDataset} />;
+      case "anomalies":
+        return <AnomalyDetection activeDataset={activeDataset} />;
+      case "cleaner":
+        return (
+          <DataCleaner 
+            activeDataset={activeDataset} 
+            onUpdateDataset={handleUpdateDataset} 
+          />
+        );
+      case "report":
+        return <ReportGenerator activeDataset={activeDataset} />;
+      case "settings":
+        return (
+          <div className="space-y-8 animate-fade-in">
+            <DatasetManager
+              activeDataset={activeDataset}
+              allDatasets={allDatasets}
+              onSelectDataset={handleSelectDataset}
+              onUploadDataset={handleUploadDataset}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            <WorkspaceSettings
+              groqKey={groqKey}
+              setGroqKey={setGroqKey}
+              groqModel={groqModel}
+              setGroqModel={setGroqModel}
+              supabaseUrl={supabaseUrl}
+              setSupabaseUrl={setSupabaseUrl}
+              supabaseKey={supabaseKey}
+              setSupabaseKey={setSupabaseKey}
+              serverHasGroqKey={serverHasGroqKey}
+            />
+          </div>
+        );
+      default:
+        return <Dashboard activeDataset={activeDataset} />;
+    }
+  };
+
+  if (showLanding) {
+    return <LandingPage onGetStarted={() => setShowLanding(false)} />;
+  }
+
+  return (
+    <div className="flex h-screen overflow-hidden bg-slate-950 text-slate-100 font-sans">
+      {/* Navigation Sidebar */}
+      <Sidebar 
+        activeTab={activeTab} 
+        setActiveTab={setActiveTab} 
+        activeDataset={activeDataset}
+        allDatasets={allDatasets}
+      />
+
+      {/* Main Analysis Workspace */}
+      <main className="flex-1 flex flex-col overflow-hidden relative">
+        {/* Decorative ambient gradients */}
+        <div className="absolute top-[-10%] left-[20%] w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-[120px] pointer-events-none" />
+        <div className="absolute bottom-[-10%] right-[10%] w-[400px] h-[400px] bg-fuchsia-600/10 rounded-full blur-[100px] pointer-events-none" />
+
+        {/* Global Workspace Header */}
+        <header className="h-16 border-b border-white/8 bg-slate-900/60 backdrop-blur-md px-8 flex items-center justify-between z-10 no-print">
+          <div>
+            <span className="text-[10px] font-bold text-violet-400 uppercase tracking-widest block font-mono">
+              Module Segment
+            </span>
+            <h2 className="text-sm font-semibold capitalize text-white">
+              {activeTab === "datatable" ? "Data Preview Grid" : 
+               activeTab === "cleaner" ? "Data Cleaning Assistant" : 
+               activeTab === "profiler" ? "Advanced Data Profiler" : 
+               `${activeTab} interface`}
+            </h2>
+          </div>
+
+          {/* Quick Dataset Selector */}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-semibold text-muted-foreground uppercase hidden md:inline">
+                Swap Database
+              </span>
+              <div className="relative">
+                <select
+                  value={activeDataset.id}
+                  onChange={(e) => {
+                    const ds = allDatasets.find(d => d.id === e.target.value);
+                    if (ds) handleSelectDataset(ds);
+                  }}
+                  className="bg-white/5 border border-white/8 hover:bg-white/10 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500 font-medium transition-colors"
+                >
+                  {allDatasets.map((ds) => (
+                    <option key={ds.id} value={ds.id} className="bg-slate-900 text-white">
+                      {ds.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Quick Upload shortcut */}
+            <button
+              onClick={() => setActiveTab("settings")}
+              className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white bg-white/5 border border-white/8 px-3 py-1.5 rounded-xl transition-colors"
+            >
+              <HardDrive className="w-3.5 h-3.5 text-indigo-400" />
+              Upload Manager
+            </button>
+          </div>
+        </header>
+
+        {/* Sub-interface View Area */}
+        <div className="flex-1 overflow-y-auto p-6 md:p-8 relative z-0">
+          {renderContent()}
         </div>
       </main>
     </div>
